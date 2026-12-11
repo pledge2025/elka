@@ -15,6 +15,16 @@ h1,h2{font-family:Georgia,serif;font-weight:normal;line-height:1.04}
 h1{font-size:clamp(48px,6vw,96px);margin:0 0 22px;letter-spacing:-.055em}
 .lead{font-size:clamp(18px,2vw,26px);line-height:1.3;max-width:28ch;margin:0 0 16px}
 .intro{max-width:39ch}
+.wall{max-width:1320px;margin:0 auto 48px;padding:0 clamp(20px,5vw,72px)}
+.wall h2{font-size:clamp(30px,4vw,48px);margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
+.cards article{background:#fffdf7;border:1px solid #ded5c3;border-radius:12px;padding:16px;overflow-wrap:anywhere}
+.cards p{margin:0 0 8px;white-space:pre-wrap}
+.wish-image{display:block;max-width:100%;max-height:260px;margin:8px 0;border-radius:8px;object-fit:contain}
+#wishForm{margin-top:20px}
+#wishForm textarea{min-height:78px}
+#wishForm input[type=file]{font-size:.85rem}
+#notice{overflow-wrap:anywhere}
 .actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-top:24px}
 button{font:inherit;cursor:pointer}
 .primary{background:var(--red);color:white;border:0;padding:12px 20px;border-radius:8px;font-weight:650}
@@ -50,9 +60,18 @@ small{font-size:.78rem}
 <p class="lead">Што треба да се промени за граѓанските организации полесно да работат?</p>
 <p class="intro">Ако сте дел од Мрежата, од друга организација или едноставно имате идеја за застапување, закачете ја на елката.</p>
 <div class="actions">
-<button class="primary" id="add" type="button">Закачи предлог</button>
-<button class="secondary" id="read" type="button">Прочитај ги предлозите</button>
+<a class="secondary" href="#wall">Прочитај ги предлозите ↓</a>
 </div>
+<form id="wishForm">
+<label for="wish">Твој предлог за промена</label>
+<textarea id="wish" maxlength="280" placeholder="Би сакале…"></textarea>
+<label for="org">Организација (по избор)</label>
+<input id="org" maxlength="100">
+<label for="photo">Приложи слика (по избор)</label>
+<input id="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="photoHelp">
+<small id="photoHelp">JPG, PNG или WebP до 10 MB.</small><br>
+<button class="primary">Закачи предлог</button>
+</form>
 <p id="notice" role="status"></p>
 </section>
 <figure>
@@ -60,18 +79,10 @@ small{font-size:.78rem}
 <figcaption>Притисни на лампион за да го прочиташ предлогот.</figcaption>
 </figure>
 </main>
-<dialog id="editor" aria-labelledby="editorTitle">
-<button class="close" type="button" aria-label="Затвори">×</button>
-<h2 id="editorTitle">Закачи предлог</h2>
-<form id="wishForm">
-<label for="wish">Која промена ја предлагаш?</label>
-<textarea id="wish" maxlength="280" required autofocus placeholder="Би сакале…"></textarea>
-<small>До 280 знаци. Примерите на елката се илустративни.</small>
-<label for="org">Организација (по избор)</label>
-<input id="org" maxlength="100">
-<button class="primary">Закачи лампион</button>
-</form>
-</dialog>
+<section class="wall" id="wall" aria-labelledby="wallTitle">
+<h2 id="wallTitle">Желби на елката</h2>
+<div class="cards" id="cards"></div>
+</section>
 <dialog id="reader" aria-labelledby="readerTitle">
 <button class="close" type="button" aria-label="Затвори">×</button>
 <h2 id="readerTitle"></h2>
@@ -95,25 +106,54 @@ const positions = [[50,27],[38,40],[60,48],[29,64],[68,69],[50,59],[44,75],[58,3
 const colors = [['#c28a26','#ffda7e'],['#a62b33','#f58d8b'],['#4c8765','#b8eac4'],['#b58b55','#fff1bd'],['#3b7289','#a8dfea']];
 const get = id => document.getElementById(id);
 const tree = get('tree');
-const editor = get('editor');
 const reader = get('reader');
 
-function showProposals(items, title) {
-  get('readerTitle').textContent = title;
-  const cards = items.map(item => {
-    const card = document.createElement('article');
-    const message = document.createElement('p');
-    message.textContent = item.text;
-    card.append(message);
-    if (item.example || item.org) {
-      const label = document.createElement('small');
-      label.textContent = item.example ? 'Илустративен предлог' : item.org;
-      card.append(label);
-    }
-    return card;
-  });
-  get('proposals').replaceChildren(...cards);
+function proposalCard(item) {
+  const card = document.createElement('article');
+  const message = document.createElement('p');
+  message.textContent = item.text || 'Предлог со слика';
+  card.append(message);
+  if (/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(item.image || '')) {
+    const image = document.createElement('img');
+    image.className = 'wish-image';
+    image.src = item.image;
+    image.alt = 'Слика приложена кон предлогот';
+    image.loading = 'lazy';
+    card.append(image);
+  }
+  if (item.example || item.org) {
+    const label = document.createElement('small');
+    label.textContent = item.example ? 'Илустративен предлог' : item.org;
+    card.append(label);
+  }
+  return card;
+}
+
+function drawCards() {
+  get('cards').replaceChildren(...[...wishes].reverse().concat(examples).map(proposalCard));
+}
+
+function showProposal(item) {
+  get('readerTitle').textContent = 'Предлог за застапување';
+  get('proposals').replaceChildren(proposalCard(item));
   reader.showModal();
+}
+
+async function preparePhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+    throw new Error('Избери JPG, PNG или WebP слика до 10 MB.');
+  }
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 720 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/webp', 0.78);
+  } finally {
+    bitmap.close();
+  }
 }
 
 function drawTree(animate = false) {
@@ -127,36 +167,55 @@ function drawTree(animate = false) {
     const [ball, glow] = colors[index % colors.length];
     button.style.cssText = `--x:${x}%;--y:${y}%;--ball:${ball};--glow:${glow}`;
     button.setAttribute('aria-label', `Прочитај предлог ${index + 1}`);
-    button.onclick = () => showProposals([item], 'Предлог за застапување');
+    button.onclick = () => showProposal(item);
     return button;
   });
   tree.replaceChildren(...ornaments);
 }
-get('add').onclick = () => editor.showModal();
-get('read').onclick = () => showProposals([...wishes].reverse().concat(examples), 'Сите предлози');
-document.querySelectorAll('dialog .close').forEach(button => {
-  button.onclick = () => button.closest('dialog').close();
-});
+reader.querySelector('.close').onclick = () => reader.close();
 const wish = get('wish');
-wish.oninput = () => wish.setCustomValidity('');
-get('wishForm').onsubmit = event => {
+const photo = get('photo');
+const notice = get('notice');
+wish.oninput = photo.onchange = () => wish.setCustomValidity('');
+
+get('wishForm').onsubmit = async event => {
   event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
   const text = wish.value.trim();
-  if (!text) {
-    wish.setCustomValidity('Внеси предлог.');
+  const org = get('org').value.trim();
+  const file = photo.files[0];
+  if (!text && !file) {
+    wish.setCustomValidity('Внеси предлог или приложи слика.');
     wish.reportValidity();
     return;
   }
-  wishes.push({text, org: get('org').value.trim()});
-  try { localStorage.setItem(storageKey, JSON.stringify(wishes)); } catch {}
-  event.target.reset();
-  editor.close();
+  button.disabled = true;
+  let image;
+  try {
+    image = file ? await preparePhoto(file) : undefined;
+  } catch (error) {
+    notice.textContent = error instanceof DOMException ? 'Сликата не се вчита. Избери друга слика.' : error.message;
+    return;
+  } finally {
+    button.disabled = false;
+  }
+  wishes.push({text, org, image});
+  let saved = true;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(wishes));
+  } catch {
+    saved = false;
+  }
+  form.reset();
   drawTree(true);
-  get('notice').textContent = 'Твојот лампион е закачен.';
+  drawCards();
+  notice.textContent = saved ? 'Твојот лампион е закачен.' : 'Твојот лампион е закачен за оваа сесија. Прелистувачот не успеа да го зачува.';
   if (matchMedia('(max-width: 740px)').matches) {
     tree.scrollIntoView({block:'nearest', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
   }
 };
 drawTree();
+drawCards();
 </script>
 </html>
